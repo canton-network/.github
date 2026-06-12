@@ -1,4 +1,3 @@
-```yaml
 # DCO (Developer Certificate of Origin) enforcement
 #
 # This workflow:
@@ -188,4 +187,3 @@ jobs:
             echo
             echo "All ${total_commits} commits contain a valid Signed-off-by trailer."
           } >>"${GITHUB_STEP_SUMMARY}"
-```
