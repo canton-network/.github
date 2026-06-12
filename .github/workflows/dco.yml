@@ -1,0 +1,103 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# DCO (Developer Certificate of Origin) Enforcement Workflow
+#
+# Place this file at:  .github/workflows/dco.yml
+# in the canton-network/.github repo to enforce org-wide.
+#
+# What it does:
+#   - Runs on every pull request (opened, updated, or synchronized)
+#   - Checks that EVERY commit in the PR contains a "Signed-off-by:" trailer
+#   - Fails the required status check if any commit is missing the sign-off
+#   - Leaves a clear comment on the PR explaining how to fix it
+# ─────────────────────────────────────────────────────────────────────────────
+
+name: DCO Check
+
+# The contributor-assistant action requires BOTH pull_request_target AND
+# issue_comment triggers to function correctly:
+#   - pull_request_target  → fires when a PR is opened/updated
+#   - issue_comment        → fires when a contributor types 'recheck'
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+jobs:
+  dco:
+    name: Require Signed-off-by on all commits
+    runs-on: ubuntu-latest
+
+    # Permissions required by contributor-assistant/github-action
+    permissions:
+      actions: write        # re-run checks
+      contents: write       # read commit history
+      pull-requests: write  # post help comments on the PR
+      statuses: write       # set the commit status check (✅/❌)
+
+    steps:
+      # ── Check DCO sign-off on every commit in the PR ─────────────────────
+      - name: Check DCO sign-off
+        # Only run when a PR is opened/updated, OR when a contributor
+        # comments 'recheck' to manually re-trigger the check.
+        if: >
+          github.event_name == 'pull_request_target' ||
+          github.event.comment.body == 'recheck'
+        uses: contributor-assistant/github-action@v2.6.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # ── DCO mode ────────────────────────────────────────────────────
+          # use-dco-flag switches the action from CLA click-through mode
+          # into DCO mode: every commit must have a Signed-off-by trailer.
+          use-dco-flag: true
+
+          # path-to-signatures is required by the action even in DCO mode;
+          # point it at a harmless path — it won't be written to.
+          path-to-signatures: 'dco-signatures/signatures.json'
+
+          # branch where the (unused) signature file would live
+          branch: 'main'
+
+          # ── Allow bot commits to skip the sign-off check ─────────────
+          # Automated commits from Dependabot, Renovate, etc. cannot add
+          # a Signed-off-by trailer, so we exempt them here.
+          allowlist: bot,dependabot[bot],renovate[bot],github-actions[bot]
+
+          # ── Custom PR comment when sign-off is missing ───────────────
+          custom-notsigned-prcomment: |
+            ## ❌ DCO Sign-off Missing
+
+            One or more commits in this pull request are missing a
+            `Signed-off-by` trailer. This is required by the
+            [Developer Certificate of Origin (DCO)](https://developercertificate.org/).
+
+            ### How to fix it
+
+            **Option A – amend the last commit (single-commit PR):**
+            ```bash
+            git commit --amend --signoff
+            git push --force-with-lease
+            ```
+
+            **Option B – rebase and sign off all commits at once:**
+            ```bash
+            git rebase HEAD~<number-of-commits> --signoff
+            git push --force-with-lease
+            ```
+
+            **Option C – never forget again (global git config):**
+            ```bash
+            git config --global format.signoff true
+            ```
+
+            > The trailer should look like:
+            > `Signed-off-by: Your Name <your@email.com>`
+            >
+            > Once fixed, comment `recheck` on this PR to re-run the check.
+
+          # ── Custom PR comment when all commits are signed off ────────
+          custom-allsigned-prcomment: |
+            ## ✅ DCO Sign-off Verified
+
+            All commits in this pull request are signed off. Thank you!
